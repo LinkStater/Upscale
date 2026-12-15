@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Ampliador de Pixel Art (JS)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #12141a;
+      color: #e2e8f0;
+      max-width: 920px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    .panel {
+      background: #1e222d;
+      padding: 1.25rem;
+      border-radius: 8px;
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: flex-end;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.85rem;
+      gap: 0.35rem;
+      color: #94a3b8;
+    }
+    input, select, button {
+      background: #0f1117;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    input[type="number"] { width: 90px; }
+    button {
+      background: #2563eb;
+      border-color: #3b82f6;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .box {
+      background: #1e222d;
+      padding: 1rem;
+      border-radius: 8px;
+      overflow: auto;
+      max-height: 70vh;
+    }
+    .checkerboard {
+      background-image: linear-gradient(45deg, #2a2f3d 25%, transparent 25%),
+                        linear-gradient(-45deg, #2a2f3d 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #2a2f3d 75%),
+                        linear-gradient(-45deg, transparent 75%, #2a2f3d 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+      image-rendering: pixelated;
+      border: 1px solid #334155;
+      display: block;
+    }
+    h3 { margin-top: 0; font-size: 1rem; color: #cbd5e1; }
+    #info { font-size: 0.85rem; color: #38bdf8; margin-top: 0.6rem; }
+  </style>
+</head>
+<body>
+  <h2>Ampliador de Pixel Art em JavaScript</h2>
+
+  <div class="panel">
+    <label>
+      1. Escolha a Pixel Art
+      <input type="file" id="fileInput" accept="image/png,image/webp,image/jpeg,image/gif">
+    </label>
+
+    <label>
+      Escala rápida
+      <select id="scalePreset">
+        <option value="2">2x</option>
+        <option value="4" selected>4x</option>
+        <option value="8">8x</option>
+        <option value="16">16x</option>
+        <option value="custom">Personalizado</option>
+      </select>
+    </label>
+
+    <label>
+      Fator de ampliação
+      <input type="number" id="customScale" value="4" min="1" max="64" step="1">
+    </label>
+
+    <label>
+      Limpar bordas semitransparentes
+      <select id="cleanAlpha">
+        <option value="yes" selected>Sim (pixels nítidos)</option>
+        <option value="no">Não (manter alpha original)</option>
+      </select>
+    </label>
+
+    <button id="downloadBtn" disabled>Baixar PNG Ampliado</button>
+  </div>
+
+  <div class="box">
+    <h3>Preview da Imagem Ampliada</h3>
+    <canvas id="outCanvas" class="checkerboard"></canvas>
+    <div id="info">Selecione uma imagem para ampliar.</div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const scalePreset = document.getElementById('scalePreset');
+    const customScale = document.getElementById('customScale');
+    const cleanAlpha = document.getElementById('cleanAlpha');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const outCanvas = document.getElementById('outCanvas');
+    const outCtx = outCanvas.getContext('2d');
+    const info = document.getElementById('info');
+
+    let loadedImg = null;
+
+    function getScaleFactor() {
+      const val = parseInt(customScale.value, 10);
+      return Number.isFinite(val) && val >= 1 ? Math.min(val, 64) : 1;
+    }
+
+    function upscalePixelArt() {
+      if (!loadedImg) return;
+
+      const scale = getScaleFactor();
+      const srcW = loadedImg.width;
+      const srcH = loadedImg.height;
+      const dstW = srcW * scale;
+      const dstH = srcH * scale;
+
+      outCanvas.width = dstW;
+      outCanvas.height = dstH;
+
+      // Garante ampliação sem interpolação/blur
+      outCtx.imageSmoothingEnabled = false;
+      outCtx.mozImageSmoothingEnabled = false;
+      outCtx.webkitImageSmoothingEnabled = false;
+      outCtx.msImageSmoothingEnabled = false;
+
+      outCtx.clearRect(0, 0, dstW, dstH);
+      outCtx.drawImage(loadedImg, 0, 0, dstW, dstH);
+
+      if (cleanAlpha.value === 'yes') {
+        const imgData = outCtx.getImageData(0, 0, dstW, dstH);
+        const data = imgData.data;
+        for (let i = 3; i < data.length; i += 4) {
+          data[i] = data[i] > 127 ? 255 : 0;
+        }
+        outCtx.putImageData(imgData, 0, 0);
+      }
+
+      info.textContent = `Original: ${srcW}x${srcH}px  →  Ampliada (${scale}x): ${dstW}x${dstH}px`;
+      downloadBtn.disabled = false;
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          loadedImg = img;
+          upscalePixelArt();
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    scalePreset.addEventListener('change', () => {
+      if (scalePreset.value !== 'custom') {
+        customScale.value = scalePreset.value;
+        upscalePixelArt();
+      }
+    });
+
+    customScale.addEventListener('input', () => {
+      scalePreset.value = 'custom';
+      upscalePixelArt();
+    });
+
+    cleanAlpha.addEventListener('change', upscalePixelArt);
+
+    downloadBtn.addEventListener('click', () => {
+      if (!loadedImg) return;
+      const scale = getScaleFactor();
+      const link = document.createElement('a');
+      link.download = `pixelart_${outCanvas.width}x${outCanvas.height}_${scale}x.png`;
+      link.href = outCanvas.toDataURL('image/png');
+      link.click();
+    });
+  </script>
+</body>
+</html>
